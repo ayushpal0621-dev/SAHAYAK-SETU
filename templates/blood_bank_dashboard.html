@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block title %}Blood Bank Portal — Sahayak Setu{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Blood Bank Operations Portal</h1>
+    <p class="subtitle">
+      {{ membership.institution.name }} &bull; Role: <strong>{{ membership.get_role_display }}</strong>
+      &bull; <span class="badge {% if membership.institution.is_verified %}badge-confirmed{% else %}badge-warning{% endif %}">{{ membership.institution.verification_status }}</span>
+    </p>
+  </div>
+</div>
+
+<div class="grid-4">
+  <div class="kpi-card critical"><div class="kpi-label">Active Emergency Alerts</div><div class="kpi-value">{{ alerts|length }}</div></div>
+  <div class="kpi-card confirmed"><div class="kpi-label">Inventory Batches</div><div class="kpi-value">{{ inventory_items.count }}</div></div>
+  <div class="kpi-card warning"><div class="kpi-label">Stale / Unverified Stock</div><div class="kpi-value">{{ stale_count }}</div></div>
+  <div class="kpi-card"><div class="kpi-label">Reservations / Dispatches</div><div class="kpi-value">{{ reservations|length }}</div></div>
+</div>
+
+<div class="grid-2">
+  <section class="card">
+    <h2>Incoming Emergency Alerts</h2>
+    {% for a in alerts %}
+      <div class="card" style="border-left:4px solid var(--critical); margin-bottom:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <strong>{{ a.title }}</strong>
+          <span class="badge {% if a.is_active %}badge-critical{% else %}badge-neutral{% endif %}">{{ a.state }}</span>
+        </div>
+        <p style="margin:6px 0;">
+          Hospital: <strong>{{ a.summary_payload.hospital_name }}</strong> &bull;
+          Remaining: <strong>{{ a.summary_payload.remaining_quantity }} {{ a.summary_payload.unit }}</strong> &bull;
+          ETA: {% if a.eta_minutes %}{{ a.eta_minutes }} min{% else %}Unavailable{% endif %}
+        </p>
+
+        {% if a.is_active and a.emergency_request and not a.emergency_request.is_terminal %}
+          <form method="post" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="respond_alert" />
+            <input type="hidden" name="alert_id" value="{{ a.id }}" />
+            <select name="response_type" style="min-height:36px;">
+              <option value="AVAILABLE">AVAILABLE</option>
+              <option value="PARTIAL">PARTIAL</option>
+              <option value="UNAVAILABLE">UNAVAILABLE</option>
+              <option value="CLARIFICATION">CLARIFICATION</option>
+            </select>
+            <input name="offered_quantity" type="number" min="0" value="{{ a.summary_payload.remaining_quantity|default:1 }}" style="width:90px; min-height:36px;" />
+            <input name="notes" type="text" placeholder="Optional note" style="min-height:36px;" />
+            <button type="submit" class="btn btn-primary btn-sm">Send Response</button>
+          </form>
+
+          <form method="post" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="reserve_stock" />
+            <input type="hidden" name="emergency_request_id" value="{{ a.emergency_request_id }}" />
+            <input type="hidden" name="alert_id" value="{{ a.id }}" />
+            <select name="inventory_item_id" style="min-height:36px;">
+              {% for item in inventory_items %}
+                {% if item.is_eligible_for_confirmed_match %}
+                  <option value="{{ item.id }}">{{ item.batch_or_unit_id }} ({{ item.blood_group }} {{ item.component }}: {{ item.quantity_available }} avail)</option>
+                {% endif %}
+              {% endfor %}
+            </select>
+            <input name="quantity" type="number" min="1" value="1" style="width:80px; min-height:36px;" />
+            <button type="submit" class="btn btn-confirmed btn-sm" data-confirm="Confirm physical stock and atomically reserve?">Confirm &amp; Reserve Stock</button>
+          </form>
+        {% endif %}
+      </div>
+    {% empty %}
+      <p class="subtitle">No emergency alerts received.</p>
+    {% endfor %}
+  </section>
+
+  <section class="card">
+    <h2>Reservation &amp; Dispatch Queue</h2>
+    <table>
+      <thead><tr><th>Request</th><th>Batch</th><th>Qty</th><th>Status</th><th>Action</th></tr></thead>
+      <tbody>
+        {% for res in reservations %}
+          <tr>
+            <td>{{ res.emergency_request.request_code }}</td>
+            <td>{{ res.inventory_item.batch_or_unit_id }}</td>
+            <td>{{ res.quantity }}</td>
+            <td><span class="badge {% if res.status == 'RESERVED' %}badge-warning{% elif res.status == 'DISPATCHED' or res.status == 'RECEIVED' %}badge-confirmed{% else %}badge-neutral{% endif %}">{{ res.status }}</span></td>
+            <td>
+              {% if res.status == 'RESERVED' %}
+                <form method="post" style="display:inline;">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="dispatch_reservation" />
+                  <input type="hidden" name="reservation_id" value="{{ res.id }}" />
+                  <button type="submit" class="btn btn-medical btn-sm">Mark Dispatched</button>
+                </form>
+                <form method="post" style="display:inline;">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="release_reservation" />
+                  <input type="hidden" name="reservation_id" value="{{ res.id }}" />
+                  <button type="submit" class="btn btn-outline btn-sm">Release</button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5">No reservations yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <h2 style="margin-top:24px;">Add / Update Inventory</h2>
+    <form method="post" class="form-grid">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="add_inventory" />
+      <div class="form-group"><label>Blood Group</label><select name="blood_group">{% for v, l in blood_groups %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+      <div class="form-group"><label>Component</label><select name="component">{% for v, l in components %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+      <div class="form-group"><label>Batch / Unit ID</label><input name="batch_or_unit_id" type="text" required placeholder="BATCH-2026-01" /></div>
+      <div class="form-group"><label>Quantity</label><input name="quantity_available" type="number" min="0" value="4" required /></div>
+      <div class="form-group"><label>Expiry</label><input name="expiry_at" type="datetime-local" value="{{ default_expiry }}" required /></div>
+      <div class="form-group" style="justify-content:flex-end;"><button type="submit" class="btn btn-primary">Save Stock</button></div>
+    </form>
+  </section>
+</div>
+
+<section class="card">
+  <h2>Current Inventory &amp; Freshness</h2>
+  <table>
+    <thead><tr><th>Batch</th><th>Group / Component</th><th>Available / Reserved</th><th>Effective Status</th><th>Freshness</th><th>Actions</th></tr></thead>
+    <tbody>
+      {% for item in inventory_items %}
+        <tr>
+          <td><strong>{{ item.batch_or_unit_id }}</strong></td>
+          <td>{{ item.blood_group }} {{ item.component }}</td>
+          <td>{{ item.quantity_available }} avail / {{ item.quantity_reserved }} res</td>
+          <td><span class="badge {% if item.effective_status == 'AVAILABLE' %}badge-confirmed{% elif item.effective_status == 'EXPIRED' or item.effective_status == 'QUARANTINED' %}badge-critical{% else %}badge-warning{% endif %}">{{ item.effective_status }}</span></td>
+          <td>{% if item.is_fresh %}<span class="badge badge-confirmed">FRESH</span>{% else %}<span class="badge badge-warning">STALE</span>{% endif %}<br><small data-utc="{{ item.last_verified_at.isoformat }}">{{ item.last_verified_at }}</small></td>
+          <td>
+            <form method="post" style="display:inline;">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="verify_freshness" />
+              <input type="hidden" name="item_id" value="{{ item.id }}" />
+              <button type="submit" class="btn btn-outline btn-sm">Verify Fresh</button>
+            </form>
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="6">No inventory items yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

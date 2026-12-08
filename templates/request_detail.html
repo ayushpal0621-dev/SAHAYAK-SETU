@@ -1,0 +1,215 @@
+{% extends "base.html" %}
+{% block title %}{{ req.request_code }} — Sahayak Setu{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Request {{ req.request_code }}</h1>
+    <p class="subtitle">
+      Status: <span class="badge {% if req.status == 'FULFILLED' or req.status == 'CLOSED' %}badge-confirmed{% elif req.status == 'DRAFT' %}badge-warning{% elif req.status == 'CANCELLED' %}badge-critical{% else %}badge-info{% endif %}">{{ req.status }}</span>
+      &bull; Tier: <strong>{{ req.current_tier }}</strong> &bull; Version: v{{ req.version }}
+      {% if req.verified_by %} &bull; Verified by: <strong>{{ req.verified_by.full_name }}</strong>{% endif %}
+    </p>
+  </div>
+  <a href="{% url 'hospital_dashboard' %}" class="btn btn-outline">Back to Hospital Portal</a>
+</div>
+
+<div class="grid-2">
+  <section class="card">
+    <h2>1. Clinical Verification &amp; Submission</h2>
+    {% if has_ocr_conflict %}
+      <div class="alert-box alert-error">
+        <strong>OCR CONFLICT DETECTED:</strong> Conflicting values were found across report pages. Clinician must review and confirm below.
+      </div>
+    {% endif %}
+
+    {% if ocr_fields %}
+      <h3>Extracted OCR Candidates (Draft Only)</h3>
+      <table>
+        <thead><tr><th>Field</th><th>Value</th><th>Confidence</th><th>Source</th><th>Status</th></tr></thead>
+        <tbody>
+          {% for f in ocr_fields %}
+            <tr>
+              <td>{{ f.field_key }}</td>
+              <td><strong>{{ f.extracted_value }}</strong>{% if f.has_conflict %}<br><small style="color:var(--critical);">Conflicts: {{ f.conflict_values }}</small>{% endif %}</td>
+              <td>{{ f.confidence }} {% if f.is_low_confidence %}<span class="badge badge-warning">LOW</span>{% endif %}</td>
+              <td>Page {{ f.source_page }} ({{ f.source_region }})</td>
+              <td><span class="badge {% if f.has_conflict %}badge-critical{% elif f.verification_status == 'CONFIRMED' %}badge-confirmed{% else %}badge-warning{% endif %}">{{ f.verification_status }}</span></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <hr style="margin:16px 0; border:none; border-top:1px solid var(--border);" />
+    {% endif %}
+
+    {% if req.status == 'DRAFT' or req.status == 'PUBLIC_UNVERIFIED' %}
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="verify_submit" />
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="v_pat">Patient / Encounter Ref *</label>
+            <input id="v_pat" name="patient_ref_text" type="text" required value="{{ req.patient_ref_text|default:ocr_prefill.patient_ref_text|default:'' }}" />
+          </div>
+          <div class="form-group">
+            <label for="v_bg">Confirmed Blood Group *</label>
+            <select id="v_bg" name="blood_group" required>
+              <option value="">-- Required --</option>
+              {% for val, lbl in blood_groups %}
+                <option value="{{ val }}" {% if req.blood_group == val or not req.blood_group and ocr_prefill.blood_group == val %}selected{% endif %}>{{ lbl }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="v_comp">Confirmed Component *</label>
+            <select id="v_comp" name="component" required>
+              <option value="">-- Required --</option>
+              {% for val, lbl in components %}
+                <option value="{{ val }}" {% if req.component == val or not req.component and ocr_prefill.component == val %}selected{% endif %}>{{ lbl }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="v_qty">Confirmed Quantity *</label>
+            <input id="v_qty" name="quantity_requested" type="number" min="1" required value="{{ req.quantity_requested|default:ocr_prefill.quantity_requested|default:'' }}" />
+          </div>
+          <div class="form-group">
+            <label for="v_urg">Urgency *</label>
+            <select id="v_urg" name="urgency">
+              {% for val, lbl in urgencies %}<option value="{{ val }}" {% if req.urgency == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="v_dead">Required-by Deadline *</label>
+            <input id="v_dead" name="required_by" type="datetime-local" required value="{{ default_deadline }}" />
+          </div>
+        </div>
+        {% if has_ocr_conflict %}
+          <div class="form-group">
+            <label><input type="checkbox" name="resolve_conflicts" value="1" /> Clinician confirms all OCR conflicts have been manually resolved</label>
+          </div>
+        {% endif %}
+        <div class="form-group">
+          <label for="dup_reason">Duplicate Override Reason (only if duplicate warning triggered)</label>
+          <input id="dup_reason" name="duplicate_override_reason" type="text" />
+        </div>
+        {% if membership.role == 'CLINICIAN' %}
+          <button type="submit" class="btn btn-confirmed" data-confirm="Clinically verify this blood request and dispatch matching alerts?">
+            Clinician Verify &amp; Submit Request
+          </button>
+        {% else %}
+          <div class="alert-box alert-warning">Only an Authorised Clinician can verify and submit this draft.</div>
+        {% endif %}
+      </form>
+    {% else %}
+      <p><strong>Blood Group / Component:</strong> {{ req.blood_group }} {{ req.component }}</p>
+      <p><strong>Requested / Reserved / Fulfilled:</strong> {{ req.quantity_requested }} / {{ req.quantity_reserved }} / {{ req.quantity_fulfilled }} {{ req.unit }}</p>
+      <p><strong>Urgency:</strong> {{ req.urgency }} &bull; <strong>Required By:</strong> <span data-utc="{{ req.required_by.isoformat }}">{{ req.required_by }}</span></p>
+      {% if not req.is_terminal %}
+        <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;">
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="expand_search" />
+            <button type="submit" class="btn btn-medical btn-sm">Expand Search Tier</button>
+          </form>
+          <form method="post" style="display:flex; gap:6px;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="close_request" />
+            <input type="hidden" name="reason" value="Fulfilment completed" />
+            <button type="submit" class="btn btn-confirmed btn-sm" data-confirm="Close this emergency request?">Close Request</button>
+          </form>
+          <form method="post" style="display:flex; gap:6px;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="cancel_request" />
+            <input type="text" name="reason" placeholder="Cancel reason" required style="min-height:36px;" />
+            <button type="submit" class="btn btn-critical btn-sm" data-confirm="Cancel request and invalidate all active bank alerts?">Cancel</button>
+          </form>
+        </div>
+      {% endif %}
+    {% endif %}
+
+    <hr style="margin:18px 0; border:none; border-top:1px solid var(--border);" />
+    <h3>Attach / Re-upload Report for OCR</h3>
+    <form method="post" enctype="multipart/form-data" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="upload_report" />
+      <input type="file" name="report_file" accept=".pdf,.png,.jpg,.jpeg,.webp,.tiff" required />
+      <button type="submit" class="btn btn-outline btn-sm">Upload &amp; Extract OCR</button>
+    </form>
+    {% for rep in reports %}
+      <p style="margin-top:8px;"><small>Report: {{ rep.original_filename }} ({{ rep.ocr_state }}) &mdash; <a href="/api/v1/requests/{{ req.id }}/reports/{{ rep.id }}/download">Download Private Copy</a></small></p>
+    {% endfor %}
+  </section>
+
+  <section class="card">
+    <h2>2. Notified Blood Banks &amp; Reservations</h2>
+    <table>
+      <thead><tr><th>Blood Bank</th><th>Tier</th><th>ETA</th><th>State</th><th>Responses</th></tr></thead>
+      <tbody>
+        {% for a in alerts %}
+          <tr>
+            <td>{{ a.target_institution.name }}</td>
+            <td>Tier {{ a.tier }}</td>
+            <td>{% if a.eta_minutes %}{{ a.eta_minutes }} min ({{ a.eta_source }}){% else %}{{ a.distance_km }} km (Straight-line fallback){% endif %}</td>
+            <td><span class="badge {% if a.state == 'CONFIRMED' or a.state == 'RESERVED' %}badge-confirmed{% elif a.state == 'CANCELLED' or a.state == 'FAILED' %}badge-critical{% else %}badge-info{% endif %}">{{ a.state }}</span></td>
+            <td>
+              {% for resp in a.responses.all %}
+                <div><strong>{{ resp.response_type }}</strong> ({{ resp.offered_quantity }})</div>
+              {% empty %}
+                <small>No response yet</small>
+              {% endfor %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5">No alerts dispatched yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <h3 style="margin-top:20px;">Confirmed Reservations</h3>
+    <table>
+      <thead><tr><th>Blood Bank</th><th>Batch</th><th>Qty</th><th>Status</th><th>Action</th></tr></thead>
+      <tbody>
+        {% for res in reservations %}
+          <tr>
+            <td>{{ res.blood_bank.name }}</td>
+            <td>{{ res.inventory_item.batch_or_unit_id }}</td>
+            <td>{{ res.quantity }}</td>
+            <td><span class="badge badge-confirmed">{{ res.status }}</span></td>
+            <td>
+              {% if res.status == 'DISPATCHED' %}
+                <form method="post">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="confirm_receipt" />
+                  <input type="hidden" name="reservation_id" value="{{ res.id }}" />
+                  <button type="submit" class="btn btn-confirmed btn-sm">Confirm Receipt</button>
+                </form>
+              {% else %}
+                <small>{{ res.transaction_ref|truncatechars:12 }}</small>
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5">No reservations yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <h3 style="margin-top:20px;">Audit Timeline</h3>
+    <table>
+      <thead><tr><th>Action</th><th>Role</th><th>Reason</th><th>Time</th></tr></thead>
+      <tbody>
+        {% for ev in timeline %}
+          <tr>
+            <td><code>{{ ev.action }}</code></td>
+            <td>{{ ev.actor_role }}</td>
+            <td>{{ ev.reason|default:"-" }}</td>
+            <td><span data-utc="{{ ev.created_at.isoformat }}">{{ ev.created_at }}</span></td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="4">No audit events recorded.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+{% endblock %}

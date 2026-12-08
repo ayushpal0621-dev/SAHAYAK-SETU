@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Select Role — Sahayak Setu{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Select Approved Institutional Role</h1>
+  <p class="subtitle">Role selection changes your interface; server-side permissions are enforced on every action.</p>
+  <div class="grid-4" style="margin-top:16px;">
+    {% for m in memberships %}
+      <form method="post" class="card" style="margin-bottom:0;">
+        {% csrf_token %}
+        <input type="hidden" name="membership_id" value="{{ m.id }}" />
+        <h3>{{ m.get_role_display }}</h3>
+        <p>{{ m.institution.name|default:"Platform Administration" }}</p>
+        {% if m.institution %}
+          <span class="badge {% if m.institution.is_verified %}badge-confirmed{% else %}badge-warning{% endif %}">
+            {{ m.institution.verification_status }}
+          </span>
+        {% endif %}
+        <div style="margin-top:12px;">
+          <button type="submit" class="btn btn-primary btn-sm">Open {{ m.portal_type }} Portal</button>
+        </div>
+      </form>
+    {% empty %}
+      <p>No active institutional memberships assigned. Contact System Admin.</p>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

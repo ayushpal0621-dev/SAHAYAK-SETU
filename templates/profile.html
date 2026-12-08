@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Profile &amp; Practice Guide — Sahayak Setu{% endblock %}
+{% block content %}
+<div class="grid-2">
+  <section class="card">
+    <h1>Account Profile</h1>
+    <p><strong>Name:</strong> {{ user.full_name }}</p>
+    <p><strong>Username:</strong> {{ user.username }}</p>
+    <p><strong>Email:</strong> {{ user.email }}</p>
+    <p><strong>Active Role:</strong> {{ membership.get_role_display|default:"None" }} ({{ membership.institution.name|default:"Platform" }})</p>
+  </section>
+
+  <section class="card">
+    <h2>Role-Specific Practice Guide (Synthetic Mode)</h2>
+    <ul>
+      <li><strong>Hospital:</strong> Create draft &rarr; Upload report (PDF/image) &rarr; Clinician verifies &amp; submits &rarr; Track responses &amp; confirm receipt.</li>
+      <li><strong>Blood Bank:</strong> Keep stock verified fresh &rarr; Respond to alerts &rarr; Atomically reserve confirmed stock &rarr; Mark dispatched.</li>
+      <li><strong>EMS / Ambulance:</strong> Assign approved vehicle &rarr; Crew accepts &amp; updates status with large touch controls &rarr; Hospital receives pre-arrival alert.</li>
+      <li><strong>Admin:</strong> Verify institutions &amp; monitor operational health and immutable audit logs.</li>
+    </ul>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}New Emergency Request — Sahayak Setu{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Create Emergency Blood Request (Draft)</h1>
+    <p class="subtitle">Prepare early &rarr; Upload optional report for OCR &rarr; Clinician verifies before any alert is sent.</p>
+  </div>
+  <a href="{% url 'hospital_dashboard' %}" class="btn btn-outline">Back to Dashboard</a>
+</div>
+
+<div class="card">
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <div class="form-grid">
+      <div class="form-group">
+        <label for="patient_ref_text">Patient / Encounter Reference *</label>
+        <input id="patient_ref_text" name="patient_ref_text" type="text" placeholder="e.g. ENC-2026-0041" />
+      </div>
+      <div class="form-group">
+        <label for="blood_group">Blood Group &amp; Rh</label>
+        <select id="blood_group" name="blood_group">
+          <option value="">-- Select or extract via OCR --</option>
+          {% for val, lbl in blood_groups %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="component">Blood Component</label>
+        <select id="component" name="component">
+          <option value="">-- Select or extract via OCR --</option>
+          {% for val, lbl in components %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="quantity_requested">Quantity</label>
+        <input id="quantity_requested" name="quantity_requested" type="number" min="1" placeholder="e.g. 2" />
+      </div>
+      <div class="form-group">
+        <label for="unit">Unit</label>
+        <select id="unit" name="unit">
+          <option value="UNITS">Units</option>
+          <option value="ML">mL</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="urgency">Urgency</label>
+        <select id="urgency" name="urgency">
+          {% for val, lbl in urgencies %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="required_by">Required-by Deadline (UTC/Local)</label>
+        <input id="required_by" name="required_by" type="datetime-local" value="{{ default_deadline }}" />
+      </div>
+      <div class="form-group">
+        <label for="report_file">Optional Clinical Report (PDF / PNG / JPG)</label>
+        <input id="report_file" name="report_file" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.tiff" />
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="clinical_notes">Clinical Notes (De-identified)</label>
+      <textarea id="clinical_notes" name="clinical_notes" placeholder="Optional coordination notes (do not enter full PII)."></textarea>
+    </div>
+    <button type="submit" class="btn btn-primary">Save Draft &amp; Proceed to Clinical Review</button>
+  </form>
+</div>
+{% endblock %}

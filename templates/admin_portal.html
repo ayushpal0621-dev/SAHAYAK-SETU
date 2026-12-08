@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Admin Operations — Sahayak Setu{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>System Administration &amp; Operations</h1>
+    <p class="subtitle">Institution verification, account management, system health &amp; immutable audit logs. (No default patient report access.)</p>
+  </div>
+</div>
+
+<div class="grid-4">
+  <div class="kpi-card"><div class="kpi-label">Active Blood Requests</div><div class="kpi-value">{{ active_requests_count }}</div></div>
+  <div class="kpi-card warning"><div class="kpi-label">Stale Inventory Items</div><div class="kpi-value">{{ stale_inventory_count }}</div></div>
+  <div class="kpi-card confirmed"><div class="kpi-label">Active Ambulance Trips</div><div class="kpi-value">{{ active_trips_count }}</div></div>
+  <div class="kpi-card critical"><div class="kpi-label">Failed Notifications</div><div class="kpi-value">{{ failed_deliveries|length }}</div></div>
+</div>
+
+<section class="card">
+  <h2>Institution Verification</h2>
+  <table>
+    <thead><tr><th>Institution</th><th>Type</th><th>Reg Ref</th><th>Status</th><th>Decision</th></tr></thead>
+    <tbody>
+      {% for inst in institutions %}
+        <tr>
+          <td><strong>{{ inst.name }}</strong><br><small>{{ inst.city }}, {{ inst.region }}</small></td>
+          <td>{{ inst.institution_type }}</td>
+          <td>{{ inst.registration_ref }}</td>
+          <td><span class="badge {% if inst.verification_status == 'VERIFIED' %}badge-confirmed{% elif inst.verification_status == 'PENDING' %}badge-warning{% else %}badge-critical{% endif %}">{{ inst.verification_status }}</span></td>
+          <td>
+            <form method="post" style="display:flex; gap:6px; flex-wrap:wrap;">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="verify_institution" />
+              <input type="hidden" name="institution_id" value="{{ inst.id }}" />
+              <select name="status" style="min-height:36px;">
+                <option value="VERIFIED">VERIFY</option>
+                <option value="REJECTED">REJECT</option>
+                <option value="SUSPENDED">SUSPEND</option>
+              </select>
+              <input type="text" name="reason" placeholder="Mandatory reason" required style="min-height:36px;" />
+              <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <h2>Recent Immutable Audit Events</h2>
+  <table>
+    <thead><tr><th>Action</th><th>Actor</th><th>Object</th><th>Reason</th><th>Time</th></tr></thead>
+    <tbody>
+      {% for ev in audit_events %}
+        <tr>
+          <td><code>{{ ev.action }}</code> {% if ev.is_security_event %}<span class="badge badge-critical">SECURITY</span>{% endif %}</td>
+          <td>{{ ev.actor.username|default:"system" }} ({{ ev.actor_role|default:"-" }})</td>
+          <td>{{ ev.object_type }}:{{ ev.object_id|truncatechars:10 }}</td>
+          <td>{{ ev.reason|default:"-" }}</td>
+          <td><span data-utc="{{ ev.created_at.isoformat }}">{{ ev.created_at }}</span></td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}Ambulance / EMS Portal — Sahayak Setu{% endblock %}
+{% block extra_head %}
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Ambulance &amp; EMS Coordination Portal</h1>
+    <p class="subtitle">{{ membership.institution.name }} &bull; Role: <strong>{{ membership.get_role_display }}</strong></p>
+  </div>
+</div>
+
+<div class="grid-2">
+  <section class="card">
+    <h2>Active Trip &amp; Driver Controls</h2>
+    {% if active_trip %}
+      <p>
+        <strong>Trip:</strong> {{ active_trip.trip_code }} &bull;
+        <strong>Vehicle:</strong> {{ active_trip.vehicle.call_sign }} &bull;
+        <strong>Status:</strong> <span class="badge badge-info">{{ active_trip.status }}</span>
+      </p>
+      <p><strong>Pickup:</strong> {{ active_trip.pickup_address }} &rarr; <strong>Destination:</strong> {{ active_trip.destination_hospital.name }}</p>
+      <p><strong>Summary:</strong> {{ active_trip.emergency_summary|default:"Emergency Transport" }}</p>
+      <p>
+        <strong>ETA (Estimate):</strong>
+        {% if active_tracking.is_gps_stale and active_trip.is_active_trip %}
+          <span class="badge badge-warning">STALE GPS — ETA UNAVAILABLE</span>
+        {% elif active_tracking.eta_minutes %}
+          <strong>{{ active_tracking.eta_minutes }} min</strong> <small>({{ active_tracking.eta_source }})</small>
+        {% else %}
+          <span class="badge badge-warning">ROUTING UNAVAILABLE</span>
+        {% endif %}
+        &bull; <strong>Elapsed:</strong> {{ active_tracking.elapsed_seconds }}s
+      </p>
+
+      {% if active_trip.is_active_trip %}
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin-top:14px;">
+          {% if active_trip.status == 'ASSIGNED' %}
+            <form method="post">{% csrf_token %}<input type="hidden" name="action" value="update_status" /><input type="hidden" name="trip_id" value="{{ active_trip.id }}" /><input type="hidden" name="status" value="ACCEPTED" /><button class="btn btn-confirmed btn-touch-lg">Accept Trip</button></form>
+          {% elif active_trip.status == 'ACCEPTED' %}
+            <form method="post">{% csrf_token %}<input type="hidden" name="action" value="update_status" /><input type="hidden" name="trip_id" value="{{ active_trip.id }}" /><input type="hidden" name="status" value="AT_PICKUP" /><button class="btn btn-medical btn-touch-lg">At Pickup</button></form>
+          {% elif active_trip.status == 'AT_PICKUP' %}
+            <form method="post">{% csrf_token %}<input type="hidden" name="action" value="update_status" /><input type="hidden" name="trip_id" value="{{ active_trip.id }}" /><input type="hidden" name="status" value="EN_ROUTE" /><button class="btn btn-primary btn-touch-lg">En Route</button></form>
+          {% elif active_trip.status == 'EN_ROUTE' %}
+            <form method="post">{% csrf_token %}<input type="hidden" name="action" value="update_status" /><input type="hidden" name="trip_id" value="{{ active_trip.id }}" /><input type="hidden" name="status" value="AT_HOSPITAL" /><button class="btn btn-medical btn-touch-lg">At Hospital</button></form>
+          {% elif active_trip.status == 'AT_HOSPITAL' %}
+            <form method="post">{% csrf_token %}<input type="hidden" name="action" value="update_status" /><input type="hidden" name="trip_id" value="{{ active_trip.id }}" /><input type="hidden" name="status" value="HANDOVER" /><button class="btn btn-confirmed btn-touch-lg" data-confirm="Complete handover and stop GPS tracking?">Complete Handover</button></form>
+          {% endif %}
+        </div>
+
+        <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:14px;">
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="simulate_step" />
+            <input type="hidden" name="trip_id" value="{{ active_trip.id }}" />
+            <button type="submit" class="btn btn-outline btn-sm">Simulate GPS Step</button>
+          </form>
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="send_pre_alert" />
+            <input type="hidden" name="trip_id" value="{{ active_trip.id }}" />
+            <button type="submit" class="btn btn-critical btn-sm">Send Hospital Pre-Alert</button>
+          </form>
+        </div>
+      {% endif %}
+    {% else %}
+      <p class="subtitle">No assigned trips.</p>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Live Route &amp; GPS Map (OpenStreetMap)</h2>
+    <div id="ems-map"></div>
+    {% if active_tracking %}
+      <p style="margin-top:8px;">
+        <small>
+          GPS Status:
+          {% if active_tracking.is_gps_stale %}
+            <span class="badge badge-warning">STALE GPS</span>
+          {% else %}
+            <span class="badge badge-confirmed">LIVE</span>
+          {% endif %}
+          &bull; Last Update: {{ active_tracking.last_position.recorded_at|default:"Not yet reported" }}
+        </small>
+      </p>
+    {% endif %}
+  </section>
+</div>
+
+{% if membership.role == 'EMS_DISPATCHER' %}
+<section class="card">
+  <h2>Dispatcher: Assign New Ambulance Trip</h2>
+  <form method="post" class="form-grid">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="create_trip" />
+    <div class="form-group"><label>Approved Vehicle</label><select name="vehicle_id">{% for v in vehicles %}<option value="{{ v.id }}">{{ v.call_sign }} ({{ v.status }})</option>{% endfor %}</select></div>
+    <div class="form-group"><label>Assigned Crew</label><select name="crew_user_id">{% for c in crew_users %}<option value="{{ c.id }}">{{ c.full_name }}</option>{% endfor %}</select></div>
+    <div class="form-group"><label>Destination Hospital</label><select name="destination_hospital_id">{% for h in hospitals %}<option value="{{ h.id }}">{{ h.name }}</option>{% endfor %}</select></div>
+    <div class="form-group"><label>Pickup Address</label><input name="pickup_address" type="text" value="Central Red Cross Blood Bank" required /></div>
+    <div class="form-group"><label>Pickup Lat</label><input name="pickup_lat" type="text" value="28.6289" required /></div>
+    <div class="form-group"><label>Pickup Lon</label><input name="pickup_lon" type="text" value="77.2065" required /></div>
+    <div class="form-group"><label>Emergency Summary</label><input name="emergency_summary" type="text" value="Urgent PRBC blood transport" /></div>
+    <div class="form-group" style="justify-content:flex-end;"><button type="submit" class="btn btn-primary">Assign Trip</button></div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function() {
+  var mapEl = document.getElementById("ems-map");
+  if (!mapEl || typeof L === "undefined") return;
+  {% if active_trip %}
+    var pickup = [{{ active_trip.pickup_lat }}, {{ active_trip.pickup_lon }}];
+    var dest = [{{ active_trip.destination_lat }}, {{ active_trip.destination_lon }}];
+    var cur = [{{ active_tracking.last_position.latitude }}, {{ active_tracking.last_position.longitude }}];
+    var map = L.map("ems-map").setView(cur, 12);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(map);
+    L.marker(pickup).addTo(map).bindPopup("Pickup: {{ active_trip.pickup_address|escapejs }}");
+    L.marker(dest).addTo(map).bindPopup("Destination: {{ active_trip.destination_hospital.name|escapejs }}");
+    L.circleMarker(cur, {radius: 9, color: "#b91c1c", fillColor: "#b91c1c", fillOpacity: 0.9}).addTo(map).bindPopup("Ambulance {{ active_trip.vehicle.call_sign|escapejs }}");
+    var geom = {{ active_tracking.route_geometry|safe }};
+    if (Array.isArray(geom) && geom.length > 1) {
+      L.polyline(geom, {color: "#1d6fa5", weight: 4}).addTo(map);
+    }
+  {% else %}
+    var map = L.map("ems-map").setView([28.6139, 77.2090], 11);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(map);
+  {% endif %}
+})();
+</script>
+{% endblock %}

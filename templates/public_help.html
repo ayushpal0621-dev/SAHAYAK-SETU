@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Public Emergency Help — Sahayak Setu{% endblock %}
+{% block content %}
+<div class="grid-2">
+  <section class="card">
+    <h1>Request Emergency Help (Public)</h1>
+    <div class="alert-box alert-warning">
+      <strong>Important:</strong> Public submissions remain <strong>UNVERIFIED</strong> and cannot alert blood banks until an authorised hospital clinician confirms the request.
+    </div>
+
+    {% if created_req %}
+      <div class="alert-box alert-success">
+        Reference Created: <strong>{{ created_req.request_code }}</strong> — Status: <strong>{{ created_req.status }}</strong>
+      </div>
+    {% endif %}
+
+    <form method="post">
+      {% csrf_token %}
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="bg">Blood Group</label>
+          <select id="bg" name="blood_group" required>
+            {% for val, lbl in blood_groups %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="comp">Component</label>
+          <select id="comp" name="component" required>
+            {% for val, lbl in components %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="qty">Quantity (Units)</label>
+          <input id="qty" name="quantity_requested" type="number" min="1" value="1" required />
+        </div>
+        <div class="form-group">
+          <label for="urg">Urgency</label>
+          <select id="urg" name="urgency">
+            {% for val, lbl in urgencies %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="cref">Contact Reference (Synthetic / De-identified)</label>
+        <input id="cref" name="public_contact_ref" type="text" required placeholder="e.g. CALLER-REF-101" />
+      </div>
+      <div class="form-group">
+        <label for="notes">Location / Notes</label>
+        <textarea id="notes" name="clinical_notes"></textarea>
+      </div>
+      <button type="submit" class="btn btn-primary">Submit Unverified Public Request</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Check Public Request Status</h2>
+    <form method="get">
+      <div class="form-group">
+        <label for="code">Request Reference Code</label>
+        <input id="code" name="code" type="text" placeholder="REQ-XXXXXXXX" value="{{ request.GET.code|default:'' }}" />
+      </div>
+      <button type="submit" class="btn btn-outline">Check Status</button>
+    </form>
+    {% if lookup_req %}
+      <div class="card" style="margin-top:16px;">
+        <p><strong>Code:</strong> {{ lookup_req.request_code }}</p>
+        <p><strong>Status:</strong> <span class="badge badge-warning">{{ lookup_req.status }}</span></p>
+        <p><strong>Blood Group / Component:</strong> {{ lookup_req.blood_group }} {{ lookup_req.component }} ({{ lookup_req.quantity_requested }} {{ lookup_req.unit }})</p>
+      </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

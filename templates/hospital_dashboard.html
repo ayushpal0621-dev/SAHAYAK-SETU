@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}Hospital Portal — Sahayak Setu{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Hospital Emergency Portal</h1>
+    <p class="subtitle">
+      {{ membership.institution.name }} &bull; Role: <strong>{{ membership.get_role_display }}</strong>
+      &bull; <span class="badge {% if membership.institution.is_verified %}badge-confirmed{% else %}badge-warning{% endif %}">{{ membership.institution.verification_status }}</span>
+    </p>
+  </div>
+  {% if membership.institution.is_verified %}
+    <a href="{% url 'hospital_request_create' %}" class="btn btn-critical">+ Create Emergency Blood Request</a>
+  {% else %}
+    <span class="badge badge-warning">Pending Verification — Operational Actions Disabled</span>
+  {% endif %}
+</div>
+
+<div class="grid-4">
+  <div class="kpi-card">
+    <div class="kpi-label">Active Emergency Requests</div>
+    <div class="kpi-value">{{ active_requests.count }}</div>
+  </div>
+  <div class="kpi-card warning">
+    <div class="kpi-label">Pending Clinical Verification</div>
+    <div class="kpi-value">{{ pending_verification.count }}</div>
+  </div>
+  <div class="kpi-card critical">
+    <div class="kpi-label">Unresolved Shortages</div>
+    <div class="kpi-value">{{ shortages.count }}</div>
+  </div>
+  <div class="kpi-card confirmed">
+    <div class="kpi-label">Incoming Ambulances</div>
+    <div class="kpi-value">{{ incoming_trips.count }}</div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <section class="card">
+    <h2>Emergency Blood Requests</h2>
+    <table>
+      <thead>
+        <tr><th>Code</th><th>Group / Component</th><th>Qty (Res/Req)</th><th>Status</th><th>Action</th></tr>
+      </thead>
+      <tbody>
+        {% for r in all_requests %}
+          <tr>
+            <td><strong>{{ r.request_code }}</strong><br><small>{{ r.patient_ref_text|default:"-" }}</small></td>
+            <td>{{ r.blood_group|default:"?" }} {{ r.component|default:"?" }}<br><span class="badge {% if r.urgency == 'CRITICAL' %}badge-critical{% else %}badge-info{% endif %}">{{ r.urgency }}</span></td>
+            <td>{{ r.quantity_reserved }} / {{ r.quantity_requested|default:"?" }} {{ r.unit }}</td>
+            <td>
+              <span class="badge {% if r.status == 'FULFILLED' or r.status == 'CLOSED' %}badge-confirmed{% elif r.status == 'DRAFT' or r.status == 'PARTIALLY_FULFILLED' %}badge-warning{% elif r.status == 'CANCELLED' %}badge-critical{% else %}badge-info{% endif %}">
+                {{ r.status }}
+              </span>
+              {% if r.shortage_escalated %}<br><span class="badge badge-critical">SHORTAGE ESCALATED</span>{% endif %}
+            </td>
+            <td><a href="{% url 'hospital_request_detail' r.id %}" class="btn btn-outline btn-sm">Open</a></td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5">No emergency requests yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>Incoming Ambulances &amp; Pre-Arrival Alerts</h2>
+    {% for pa in pre_alerts %}
+      <div class="alert-box alert-warning">
+        <strong>PRE-ARRIVAL:</strong> {{ pa.summary }}
+        <br><small>Triggered: {{ pa.triggered_by }} at <span data-utc="{{ pa.created_at.isoformat }}">{{ pa.created_at }}</span></small>
+      </div>
+    {% empty %}
+      <p class="subtitle">No pre-arrival alerts received.</p>
+    {% endfor %}
+
+    <h3 style="margin-top:16px;">Confirmed Reservations &amp; Dispatches</h3>
+    <table>
+      <thead><tr><th>Request</th><th>Blood Bank</th><th>Qty</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for res in reservations %}
+          <tr>
+            <td><a href="{% url 'hospital_request_detail' res.emergency_request_id %}">{{ res.emergency_request.request_code }}</a></td>
+            <td>{{ res.blood_bank.name }}</td>
+            <td>{{ res.quantity }}</td>
+            <td><span class="badge {% if res.status == 'RESERVED' or res.status == 'RECEIVED' %}badge-confirmed{% else %}badge-info{% endif %}">{{ res.status }}</span></td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="4">No reservations yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+{% endblock %}

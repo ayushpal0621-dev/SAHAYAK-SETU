@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Notification Centre — Sahayak Setu{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Notification Centre</h1>
+    <p class="subtitle">Role-scoped alerts and provider delivery evidence (privacy-minimized).</p>
+  </div>
+  <a href="{% url 'portal_redirect' %}" class="btn btn-outline">Back to Portal</a>
+</div>
+
+<section class="card">
+  <table>
+    <thead><tr><th>Title</th><th>Institution</th><th>State</th><th>Delivery Evidence</th><th>Created</th></tr></thead>
+    <tbody>
+      {% for a in alerts %}
+        <tr>
+          <td><strong>{{ a.title }}</strong></td>
+          <td>{{ a.target_institution.name }}</td>
+          <td><span class="badge {% if a.state == 'FAILED' or a.state == 'CANCELLED' %}badge-critical{% elif a.state == 'DELIVERED' or a.state == 'RESERVED' %}badge-confirmed{% else %}badge-info{% endif %}">{{ a.state }}</span></td>
+          <td>
+            {% for d in a.deliveries.all %}
+              <div>{{ d.provider_name }}: <strong>{{ d.state }}</strong> (retries: {{ d.retry_count }}) {% if d.error_message %}<small style="color:var(--critical);">{{ d.error_message }}</small>{% endif %}</div>
+            {% empty %}
+              <small>No delivery record</small>
+            {% endfor %}
+          </td>
+          <td><span data-utc="{{ a.created_at.isoformat }}">{{ a.created_at }}</span></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="5">No notifications yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

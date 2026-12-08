@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Login — Sahayak Setu{% endblock %}
+{% block content %}
+<div class="grid-2">
+  <section class="card">
+    <h1>Institutional Sign In</h1>
+    <p class="subtitle">Verified emergency medical resource coordination for Hospitals, Blood Banks, EMS &amp; Operations Admin.</p>
+
+    {% if error %}
+      <div class="alert-box alert-error" role="alert">{{ error }}</div>
+    {% endif %}
+
+    <form method="post" action="{% url 'login' %}">
+      {% csrf_token %}
+      <div class="form-group">
+        <label for="id_username">Username</label>
+        <input id="id_username" name="username" type="text" required autocomplete="username" />
+      </div>
+      <div class="form-group">
+        <label for="id_password">Password</label>
+        <input id="id_password" name="password" type="password" required autocomplete="current-password" />
+      </div>
+      <button type="submit" class="btn btn-primary">Sign In to Portal</button>
+    </form>
+
+    <hr style="margin:20px 0; border:none; border-top:1px solid var(--border);" />
+    <p><strong>Need urgent public help without institutional access?</strong></p>
+    <a href="{% url 'public_help' %}" class="btn btn-outline">Request Emergency Help (Unverified Public Submission)</a>
+  </section>
+
+  <section class="card">
+    <h2>Demo Login Guide (Synthetic Accounts)</h2>
+    <p class="subtitle">Password for all demo accounts: <code>SahayakDemo@2026</code></p>
+    <table>
+      <thead>
+        <tr><th>Role</th><th>Username</th><th>Institution</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Doctor / Clinician</td><td><code>doc_aiims</code></td><td>City General Hospital (Verified)</td></tr>
+        <tr><td>Nurse / Intake</td><td><code>nurse_aiims</code></td><td>City General Hospital (Verified)</td></tr>
+        <tr><td>Hospital Coordinator</td><td><code>coord_aiims</code></td><td>City General Hospital (Verified)</td></tr>
+        <tr><td>Hospital Admin</td><td><code>hadmin_aiims</code></td><td>City General Hospital (Verified)</td></tr>
+        <tr><td>Blood Bank Operator</td><td><code>bb_op_redcross</code></td><td>Central Red Cross Blood Bank (Verified)</td></tr>
+        <tr><td>Blood Bank Supervisor</td><td><code>bb_sup_redcross</code></td><td>Central Red Cross Blood Bank (Verified)</td></tr>
+        <tr><td>EMS Dispatcher</td><td><code>ems_disp_1</code></td><td>Metro EMS Fleet (Verified)</td></tr>
+        <tr><td>Ambulance Crew</td><td><code>ems_crew_1</code></td><td>Metro EMS Fleet (Verified)</td></tr>
+        <tr><td>System Admin</td><td><code>sysadmin</code></td><td>Platform Operations</td></tr>
+        <tr><td>Unverified Hospital</td><td><code>unverified_hosp</code></td><td>Pending Clinic (Unverified)</td></tr>
+      </tbody>
+    </table>
+  </section>
+</div>
+{% endblock %}
